@@ -1,0 +1,146 @@
+{% extends 'base.html' %}
+{% load static %}
+{% block title %}Debug Copilot{% endblock %}
+{% block body %}
+
+<div class="layout">
+    <aside class="sidebar">
+        <div class="sidebar-top">
+            <div class="sidebar-logo">
+                <svg width="24" height="24" viewBox="0 0 32 32" fill="none">
+                    <rect width="32" height="32" rx="8" fill="#10B981"/>
+                    <path d="M8 12h4l3 8 3-12 3 8 2-4h1" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+                <span>Debug Copilot</span>
+            </div>
+            <button class="new-chat-btn" id="newChatBtn">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M12 5v14M5 12h14"/>
+                </svg>
+                New session
+            </button>
+        </div>
+
+        <div class="sidebar-history">
+            <p class="history-label">Recent</p>
+            <nav class="history-list" id="historyList">
+                {% for conv in conversations %}
+                <a href="{% url 'conversation' conv.pk %}"
+                   class="history-item {% if active_conversation and active_conversation.pk == conv.pk %}active{% endif %}"
+                   data-id="{{ conv.pk }}">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z"/>
+                    </svg>
+                    <span>{{ conv.title|truncatechars:30 }}</span>
+                    <button class="delete-btn" data-id="{{ conv.pk }}" title="Delete">
+                        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <path d="M18 6L6 18M6 6l12 12"/>
+                        </svg>
+                    </button>
+                </a>
+                {% empty %}
+                <p class="history-empty">No sessions yet</p>
+                {% endfor %}
+            </nav>
+        </div>
+
+        <div class="sidebar-bottom">
+            <div class="user-info">
+                <div class="user-avatar">{{ request.user.email|first|upper }}</div>
+                <span class="user-email">{{ request.user.email }}</span>
+            </div>
+            <a href="{% url 'logout' %}" class="logout-btn" title="Sign out">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4M16 17l5-5-5-5M21 12H9"/>
+                </svg>
+            </a>
+        </div>
+    </aside>
+
+    <main class="main">
+        <div class="chat-area" id="chatArea">
+            {% if active_conversation and messages %}
+                {% for msg in messages %}
+                    {% if msg.role == 'user' %}
+                    <div class="message user-message">
+                        <div class="msg-avatar user-avatar-sm">{{ request.user.email|first|upper }}</div>
+                        <div class="msg-body">
+                            <pre class="code-input">{{ msg.content }}</pre>
+                        </div>
+                    </div>
+                    {% else %}
+                    <div class="message assistant-message" data-raw="{{ msg.content }}">
+                        <div class="msg-avatar ai-avatar">
+                            <svg width="16" height="16" viewBox="0 0 32 32" fill="none">
+                                <path d="M8 12h4l3 8 3-12 3 8 2-4h1" stroke="#10B981" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+                            </svg>
+                        </div>
+                        <div class="msg-body debug-result" id="result-{{ forloop.counter }}"></div>
+                    </div>
+                    {% endif %}
+                {% endfor %}
+            {% else %}
+            <div class="empty-state" id="emptyState">
+                <div class="empty-icon">
+                    <svg width="48" height="48" viewBox="0 0 32 32" fill="none">
+                        <rect width="32" height="32" rx="8" fill="#10B981" fill-opacity="0.15"/>
+                        <path d="M8 12h4l3 8 3-12 3 8 2-4h1" stroke="#10B981" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                    </svg>
+                </div>
+                <h2>Debug Copilot</h2>
+                <p>Paste your code below and I'll find the bugs, explain the root cause, and give you a fixed version.</p>
+                <div class="capability-list">
+                    <div class="capability">Detect bugs and logic errors</div>
+                    <div class="capability">Explain root causes clearly</div>
+                    <div class="capability">Return clean, fixed code</div>
+                    <div class="capability">Suggest improvements</div>
+                </div>
+            </div>
+            {% endif %}
+        </div>
+
+        <div class="input-area">
+            <div class="input-wrapper">
+                <div class="language-select-wrap">
+                    <select id="languageSelect">
+                        <option value="auto">Auto</option>
+                        <option value="Python">Python</option>
+                        <option value="JavaScript">JavaScript</option>
+                        <option value="TypeScript">TypeScript</option>
+                        <option value="Go">Go</option>
+                        <option value="Rust">Rust</option>
+                        <option value="Java">Java</option>
+                        <option value="C++">C++</option>
+                        <option value="C">C</option>
+                        <option value="PHP">PHP</option>
+                        <option value="Ruby">Ruby</option>
+                        <option value="SQL">SQL</option>
+                        <option value="Bash">Bash</option>
+                    </select>
+                </div>
+                <textarea
+                    id="codeInput"
+                    placeholder="Paste your code here..."
+                    rows="4"
+                    spellcheck="false"
+                ></textarea>
+                <div class="input-actions">
+                    <span class="input-hint">Shift+Enter for new line</span>
+                    <button class="send-btn" id="sendBtn">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+                            <path d="M22 2L11 13M22 2l-7 20-4-9-9-4 20-7z"/>
+                        </svg>
+                        Debug
+                    </button>
+                </div>
+            </div>
+        </div>
+    </main>
+</div>
+
+<script>
+    window.CSRF_TOKEN = '{{ csrf_token }}';
+    window.ACTIVE_CONVERSATION_ID = {% if active_conversation %}{{ active_conversation.pk }}{% else %}null{% endif %};
+</script>
+
+{% endblock %}
